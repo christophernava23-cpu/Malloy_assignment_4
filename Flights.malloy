@@ -1,0 +1,53 @@
+#" NYC flight analysis 2025-2026
+source: flights is duckdb.table('nyc_flights_2025_2026.parquet') extend {
+
+    dimension:
+        #" Arrival delay greater than 15 minutes
+        is_late is arr_delay > 15
+        route is concat(origin, ' to ', dest)
+        yr is flight_date.year
+
+    measure:
+        total_flights is count()
+
+        #" Average departure delay in minutes
+        avg_delay is dep_delay.avg()
+
+        late_flights is total_flights { where: is_late }
+
+        # percent
+        pct_late is late_flights / total_flights
+
+    # bar_chart
+    view: by_airline is {
+        group_by: carrier
+        aggregate: total_flights
+    }
+
+    # bar_chart
+    view: by_airport is {
+        group_by: origin
+        aggregate: avg_delay
+    }
+
+    # line_chart
+    view: by_year is {
+        group_by: yr
+        aggregate: total_flights
+        order_by: yr
+    }
+
+    # bar_chart
+    view: top_routes is {
+        group_by: route
+        aggregate: total_flights
+        order_by: total_flights desc
+        limit: 10
+    }
+
+    # dashboard
+    view: flight_report is {
+        aggregate: total_flights, avg_delay, pct_late
+        nest: by_airline, by_airport, by_year, top_routes
+    }
+}

@@ -1,0 +1,209 @@
+>>>malloy
+source: flights_raw is duckdb.table('nyc_flights_2025_2026.csv')
+>>>malloy
+run: flights_raw -> {
+    aggregate: flight_count is count()
+}
+>>>markdown
+*** 
+**Sorting the flights by Airline?**
+>>>malloy
+run: flights_raw -> {
+    group_by: carrier
+    aggregate: total_flights is count()
+}
+>>>markdown
+***
+**Average departure delay by airport?**
+>>>malloy
+run: flights_raw -> {
+    group_by: carrier
+    aggregate: avg_delay is dep_delay.avg()
+}
+>>>markdown
+*** 
+**Flights by Year?**
+>>>malloy
+run: flights_raw -> {
+    group_by: origin, dest
+    aggregate: total_flights is count()
+    order_by: total_flights desc
+    limit: 5
+}
+>>>markdown
+***
+**Flights delayed by airports**
+>>>malloy
+run: flights_raw -> {
+    group_by: origin
+    aggregate: Late_flights is count() {where: arr_delay > 20}
+}
+>>>markdown
+###
+**Creating my own measure**
+>>>malloy
+source: flights_v1 is flights_raw extend {
+    measure: 
+total_flights is count()
+avg_delay is dep_delay.avg()
+late_flights is count() {where: arr_delay > 20}
+pct_late is late_flights / total_flights
+}
+>>>markdown
+***
+**Testing my measures**
+>>>malloy
+run: flights_v1 -> {
+    group_by: carrier
+    aggregate: total_flights
+
+}
+>>>markdown
+***
+**Testing mutiple measures**
+>>>malloy
+run: flights_v1 -> {
+    group_by: origin
+    aggregate: total_flights, avg_delay, late_flights   
+}
+>>>markdown
+***
+**Testing Percentages**
+>>>malloy
+run: flights_v1 -> {
+    group_by: origin
+    aggregate: total_flights, avg_delay, late_flights, pct_late
+}
+>>>markdown
+***
+**Dimensions**
+>>>malloy
+source: flights_v2 is flights_v1 extend {
+    dimension:
+        is_late is arr_delay > 20
+        route is concat(origin, ' to ', dest)
+        yr is flight_date.year
+}
+>>>markdown
+***late flight dimension***
+>>>malloy
+run: flights_v2 -> {
+    group_by: is_late
+    aggregate: total_flights
+}
+>>>markdown
+**Route dimension**
+>>>malloy
+run: flights_v2 ->{
+    group_by: route
+    aggregate: total_flights
+    order_by: total_flights desc
+    limit: 10
+}
+>>>markdown
+**Year Dimension**
+>>>malloy
+run: flights_v2 -> {
+    group_by: yr
+    aggregate: total_flights
+}
+>>>markdown
+**Late flight measure**
+>>>malloy
+source: flights_v3 is flights_v2 extend {
+    measure:
+    late_count is total_flights {where: is_late}
+}
+>>>markdown
+***
+**Creating Views**
+>>>malloy
+source: flights_v4 is flights_v3 extend {
+
+    # bar_chart
+    view: by_airline is {
+        group_by: carrier
+        aggregate: total_flights
+    }
+
+    # bar_chart
+    view: by_airport is {
+        group_by: origin
+        aggregate: avg_delay
+    }
+
+    # line_chart
+    view: by_year is {
+        group_by: yr
+        aggregate: total_flights
+        order_by: yr
+    }
+
+    # bar_chart
+    view: top_routes is {
+        group_by: route
+        aggregate: total_flights
+        order_by: total_flights desc
+        limit: 10
+    }
+}
+>>>markdown
+**Flights by airline**
+>>>malloy
+run: flights_v4 -> by_airline
+>>>markdown
+**Average delay by airport**
+>>>malloy
+run: flights_v4 -> by_airport
+>>>markdown
+**Flights by Year**
+>>>malloy
+run: flights_v4 -> by_year
+>>>markdown
+**Top Flights**
+>>>malloy
+run: flights_v4 -> top_routes
+>>>markdown
+***
+**Combine Views**
+>>>malloy
+run: flights_v4 -> {
+    aggregate: total_flights, avg_delay
+    nest: by_airline, by_airport
+}
+>>>markdown
+**Dashboard**
+>>>malloy
+run: flights_v4 -> {
+    aggregate: total_flights, avg_delay, pct_late
+    nest: by_airline, by_airport, by_year, top_routes
+}
+>>>markdown
+***
+**Creating a Document**
+>>>malloy
+#" NYC flight analysis for 2025 and 2026
+source: flights_final is flights_v4 extend {
+
+    #" Overview of flight activity and delays
+    # dashboard
+    view: flight_report is {
+        aggregate: total_flights, avg_delay, pct_late
+        nest: by_airline, by_airport, by_year, top_routes
+    }
+}
+>>>markdown
+**Final report**
+>>>malloy
+run: flights_final -> flight_report
+>>>markdown
+***
+**Final Malloy model**
+>>>malloy
+import "flights.malloy"
+>>>malloy
+run: flights -> flight_report
+>>>markdown
+**Conclusion**
+>>>markdown
+I used NYC flight queries into a reuseable model. I created measures, dimensions, and views to reduce repeated code. I then combined my views into a dashboard and created a seperated code. this helped me created semantic midels make data analysis simpler, more consistent, and easier to maintain.
